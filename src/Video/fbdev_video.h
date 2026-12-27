@@ -41,6 +41,12 @@ public:
     // Adjusts LCD backlight by relative steps.
     void adjust_brightness_steps(int steps);
 
+    // The shape the core gives its picture (0: unknown) and its quarter turns, for the monitor.
+    void set_shape(float aspect, unsigned turns) { aspect_ = aspect; turns_ = turns; }
+
+    // Shows a picture on the monitor, if there is one. `pixels` is a tv::Pixels. False: skip this one on the LCD.
+    bool show_on_monitor(const void *data, unsigned width, unsigned height, size_t pitch, int pixels, bool bottom_up);
+
     // Toggles fullscreen versus 4:3 aspect-correct scaling.
     void toggle_view_mode();
 
@@ -69,6 +75,13 @@ private:
     retro_pixel_format core_format_ = RETRO_PIXEL_FORMAT_0RGB1555;
     bool vsync_enabled_ = true;
     bool vsync_supported_ = true;
+    uint16_t *line(unsigned y);
+    void end_line(unsigned y);
+
+    float aspect_ = 0;
+    unsigned turns_ = 0;
+    unsigned skipped_ = 0;
+    std::vector<uint16_t> line_;  // for screens with 32 bits per pixel, as in the test VM
     ViewMode view_mode_ = ViewMode::Fullscreen;
     bool clear_bars_next_frame_ = true;
     unsigned lut_src_w_ = 0;

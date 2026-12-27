@@ -8,6 +8,9 @@
 #include <string>
 #include <sys/stat.h>
 
+#include "../Tv/picture.h"
+#include "../Utils/home_path.h"
+
 const std::array<BindAction, kBindActionCount> kBindActions = {{
     {"Up", "CP0_BIND_UP", "bind_up", KEY_F},
     {"Down", "CP0_BIND_DOWN", "bind_down", KEY_X},
@@ -31,7 +34,9 @@ const std::array<BindAction, kBindActionCount> kBindActions = {{
 
 namespace {
 
-const char *kAppConfigPath = "/home/pi/.cp0-libretro.cfg";
+const std::string kAppConfigPath = home_path("/home/pi/.retro-zero-tv.cfg");
+// The settings of the original Retro-Zero, read on the first start and never written.
+const std::string kOriginalConfigPath = home_path("/home/pi/.cp0-libretro.cfg");
 
 bool read_int_file(const std::string &path, int &out)
 {
@@ -62,6 +67,8 @@ void reset_app_config_defaults(AppConfig &config)
     config.default_4x3 = false;
     config.volume_percent = 30;
     config.brightness_percent = 70;
+    config.tv_mode = 1;
+    config.tv_sound = true;
     for (size_t i = 0; i < config.binds.size(); ++i) {
         config.binds[i] = kBindActions[i].default_key;
     }
@@ -122,6 +129,8 @@ std::string key_name_for_code(int code)
 // Exports launcher settings to CP0_* variables consumed by the runtime.
 void apply_app_config_env(const AppConfig &config)
 {
+    tv::set_mode(config.tv_mode == 0 ? tv::Mode::Off : config.tv_mode == 2 ? tv::Mode::Fill : tv::Mode::Original);
+    tv::set_sound(config.tv_sound);
     setenv("CP0_DEFAULT_VIEW_MODE", config.default_4x3 ? "4:3" : "fullscreen", 1);
 
     double gain = static_cast<double>(config.volume_percent) / 100.0;
@@ -207,6 +216,8 @@ void save_app_config_file(const AppConfig &config)
     out << "default_view_mode=" << (config.default_4x3 ? "4:3" : "fullscreen") << "\n";
     out << "audio_volume=" << config.volume_percent << "\n";
     out << "display_brightness=" << config.brightness_percent << "\n";
+    out << "tv_mode=" << config.tv_mode << "\n";
+    out << "tv_sound=" << (config.tv_sound ? 1 : 0) << "\n";
     for (size_t i = 0; i < config.binds.size(); ++i) {
         out << kBindActions[i].cfg_key << "=" << config.binds[i] << "\n";
     }
@@ -217,6 +228,7 @@ void load_app_config_file(AppConfig &config)
 {
     reset_app_config_defaults(config);
     std::ifstream in(kAppConfigPath);
+    if (!in.is_open()) in.open(kOriginalConfigPath);
     if (!in.is_open()) return;
 
     bool loaded_audio_volume = false;
@@ -236,6 +248,14 @@ void load_app_config_file(AppConfig &config)
             int v = std::atoi(value.c_str());
             config.volume_percent = std::max(0, std::min(100, v));
             loaded_audio_volume = true;
+            continue;
+        }
+        if (key == "tv_mode") {
+            config.tv_mode = std::max(0, std::min(2, std::atoi(value.c_str())));
+            continue;
+        }
+        if (key == "tv_sound") {
+            config.tv_sound = value != "0";
             continue;
         }
         if (key == "display_brightness") {

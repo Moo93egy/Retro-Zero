@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "escape_hold.h"
+#include "gamepads.h"
 
 // Reads Linux evdev devices and exposes Libretro-friendly input state.
 class EvdevInput {
@@ -20,7 +21,13 @@ public:
     void poll();
 
     // Returns the current Libretro joypad state for one button id.
-    int16_t joypad_state(unsigned id) const;
+    // Port 0: the keyboard and the first controller; port 1: the second controller.
+    int16_t joypad_state(unsigned port, unsigned id) const;
+
+    // The sticks of a controller, 0 near the middle.
+    int16_t stick_state(unsigned port, unsigned index, unsigned id) const { return pads_.analog(static_cast<int>(port), index, id); }
+    void set_stick_moves(bool moves) { stick_moves_ = moves; }
+    int controllers() const { return pads_.count(); }
 
     // Returns the current virtual left analog state from dedicated analog binds.
     int16_t left_analog_state(unsigned index, unsigned id, int16_t analog_max) const;
@@ -48,6 +55,11 @@ private:
     void init_key_bindings();
     void handle_keyboard_event(int code, int value);
 
+    int16_t keyboard_joypad_state(unsigned id) const;
+
+    Gamepads pads_;
+    std::array<uint32_t, Gamepads::kPlayers> pad_buttons_ {};
+    bool stick_moves_ = true;
     std::vector<int> fds_;
     std::array<int, 1024> key_to_joypad_ {};
     std::array<int, 1024> key_to_left_analog_ {};

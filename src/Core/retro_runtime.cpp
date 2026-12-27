@@ -16,6 +16,7 @@
 #include <string>
 
 #include "../Audio/alsa_audio.h"
+#include "../Tv/picture.h"
 #include "../Utils/bios_utils.h"
 #include "../Utils/env_utils.h"
 #include "../Utils/file_utils.h"
@@ -109,6 +110,10 @@ int run_retro_runtime(int argc, char **argv)
     const bool ui_mode = (argc == 1);
     init_frontend_interfaces();
     apply_boot_audio_mixer();
+    struct Monitor {
+        Monitor() { tv::start(); }
+        ~Monitor() { tv::stop(); }
+    } monitor;
 
     while (true) {
         RetroFrontendContext &frontend = retro_frontend_context();
@@ -204,8 +209,10 @@ int run_retro_runtime(int argc, char **argv)
             }
         }
 
-        std::cout << "runtime: opening game framebuffer /dev/fb0\n";
-        if (!frontend.video.init("/dev/fb0")) {
+        const std::string lcd = lcd_device();
+        std::cout << "runtime: opening game framebuffer " << lcd << "\n";
+        frontend.video.set_shape(0, 0);
+        if (!frontend.video.init(lcd.c_str())) {
             return 1;
         }
         if (std::getenv("CP0_FBDEV_CPU_MIRE")) {
@@ -304,7 +311,7 @@ int run_retro_runtime(int argc, char **argv)
                       << selected_env_core << "\n";
 
             core.retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
-            core.retro_set_controller_port_device(1, RETRO_DEVICE_NONE);
+            core.retro_set_controller_port_device(1, frontend.input.controllers() > 1 ? RETRO_DEVICE_JOYPAD : RETRO_DEVICE_NONE);
             core.retro_set_controller_port_device(2, RETRO_DEVICE_NONE);
             core.retro_set_controller_port_device(3, RETRO_DEVICE_NONE);
         }
@@ -320,6 +327,8 @@ int run_retro_runtime(int argc, char **argv)
                   << "x" << av.geometry.max_height << "\n";
         std::cout << "timing: fps=" << av.timing.fps
                   << " sample_rate=" << av.timing.sample_rate << "\n";
+        frontend.video.set_shape(av.geometry.aspect_ratio, frontend.video_rotation);
+        if (frontend.hw_render_requested) tv::save_memory();
         reset_hw_render_context_if_needed();
 
         const bool is_neogeo_core = CoreRegistry::isNeoGeoCore(selected_env_core);
@@ -335,7 +344,8 @@ int run_retro_runtime(int argc, char **argv)
         const bool use_ring_buffer = !is_neogeo_core;
 
         std::cout << "runtime: initializing game audio\n";
-        if (!frontend.audio.init(av.timing.sample_rate, use_ring_buffer)) {
+        std::string sound = tv::sound_output();
+        if (!frontend.audio.init(av.timing.sample_rate, use_ring_buffer, sound)) {
             std::cerr << "audio: disabled; video/input will continue\n";
         } else if (std::getenv("CP0_AUDIO_TEST")) {
             frontend.audio.play_test_tone();
@@ -383,6 +393,15 @@ int run_retro_runtime(int argc, char **argv)
                     profile_last = profile_now;
                     profile_frames = 0;
                 }
+            }
+
+            // A monitor was connected or unplugged: the sound goes along.
+            if (const std::string now = tv::sound_output(); now != sound) {
+                const double gain = frontend.audio.gain();
+                sound = now;
+                frontend.audio.init(av.timing.sample_rate, use_ring_buffer, sound);
+                frontend.audio.adjust_gain(gain - frontend.audio.gain());
+                frame_pacer.restart();
             }
 
             int volume_steps = frontend.input.consume_volume_steps();

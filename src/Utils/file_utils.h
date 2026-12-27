@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include "home_path.h"
+
 // Generic filesystem helpers shared by the runtime, UI, downloader, and BIOS code.
 std::string parent_dir(const std::string &path);
 std::string file_name_from_path(const std::string &path);

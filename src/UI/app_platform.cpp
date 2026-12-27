@@ -7,9 +7,15 @@
 #include <algorithm>
 #include <dirent.h>
 #include <fcntl.h>
+#include <linux/fb.h>
 #include <string>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+#include "../Tv/picture.h"
+#include "../Utils/home_path.h"
 
 // Registers evdev descriptors as LVGL input devices.
 void init_ui_input_devices(std::vector<int> &input_fds)
@@ -106,21 +112,48 @@ bool ensure_battery_dir()
     return false;
 }
 
-int get_st7789v_fbdev(char *dev_path, size_t buf_size)
-{
-    FILE *fp = fopen("/proc/fb", "r");
-    if (!fp) return -1;
+// Shows the menu on the monitor too: whenever LVGL has drawn something, the finished screen is read back from the LCD.
+struct LcdCopy {
+    int fd = -1;
+    const uint8_t *map = nullptr;
+    size_t size = 0;
+    fb_var_screeninfo var {};
+    fb_fix_screeninfo fix {};
 
-    char line[256];
-    int fb_num = -1;
-    while (fgets(line, sizeof(line), fp)) {
-        if (strstr(line, "fb_st7789v") && sscanf(line, "%d", &fb_num) == 1) break;
+    void open_lcd(const char *path)
+    {
+        close_lcd();
+        fd = open(path, O_RDONLY | O_CLOEXEC);
+        if (fd < 0 || ioctl(fd, FBIOGET_VSCREENINFO, &var) < 0 || ioctl(fd, FBIOGET_FSCREENINFO, &fix) < 0 ||
+            (var.bits_per_pixel != 16 && var.bits_per_pixel != 32)) {
+            close_lcd();
+            return;
+        }
+        size = static_cast<size_t>(fix.line_length) * (var.yoffset + var.yres);
+        void *at = mmap(nullptr, size, PROT_READ, MAP_SHARED, fd, 0);
+        if (at == MAP_FAILED) close_lcd();
+        else map = static_cast<const uint8_t *>(at);
     }
-    fclose(fp);
 
-    if (fb_num < 0) return -1;
-    snprintf(dev_path, buf_size, "/dev/fb%d", fb_num);
-    return 0;
+    void close_lcd()
+    {
+        if (map) munmap(const_cast<uint8_t *>(map), size);
+        if (fd >= 0) close(fd);
+        map = nullptr;
+        fd = -1;
+    }
+} g_lcd;
+
+void copy_to_monitor(lv_event_t *)
+{
+    if (!g_lcd.map) return;
+    tv::Source picture;
+    picture.data = g_lcd.map + static_cast<size_t>(g_lcd.fix.line_length) * g_lcd.var.yoffset;
+    picture.w = static_cast<int>(g_lcd.var.xres);
+    picture.h = static_cast<int>(g_lcd.var.yres);
+    picture.stride = g_lcd.fix.line_length;
+    picture.pixels = g_lcd.var.bits_per_pixel == 32 ? tv::Pixels::Xrgb8888 : tv::Pixels::Rgb565;
+    tv::offer(picture);
 }
 
 } // namespace
@@ -128,12 +161,8 @@ int get_st7789v_fbdev(char *dev_path, size_t buf_size)
 // Creates the LVGL framebuffer display backend.
 lv_display_t *init_ui_display()
 {
-    const char *device = std::getenv("LV_LINUX_FBDEV_DEVICE");
-    char fbdev[64] {};
-    if ((!device || !device[0]) && get_st7789v_fbdev(fbdev, sizeof(fbdev)) == 0) {
-        device = fbdev;
-    }
-    if (!device || !device[0]) device = "/dev/fb0";
+    const std::string path = lcd_device();
+    const char *device = path.c_str();
 
     lv_display_t *disp = lv_linux_fbdev_create();
     if (!disp) {
@@ -143,6 +172,8 @@ lv_display_t *init_ui_display()
 
     lv_linux_fbdev_set_file(disp, device);
     fprintf(stderr, "cp0-retro: framebuffer %s\n", device);
+    g_lcd.open_lcd(device);
+    lv_display_add_event_cb(disp, copy_to_monitor, LV_EVENT_RENDER_READY, nullptr);
     return disp;
 }
 

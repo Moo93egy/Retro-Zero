@@ -28,14 +28,17 @@ CPPFLAGS := \
 	-DCP0_HAVE_ALSA=1 \
 	-DCP0_WITH_LVGL=1
 
+RETRO_ZERO_TV_VERSION ?= 0.0.0
+CPPFLAGS += -DRETRO_ZERO_TV_VERSION=\"$(RETRO_ZERO_TV_VERSION)\"
+
 CP0_WITH_EGL_FBDEV ?= 1
 CPPFLAGS += -DCP0_WITH_EGL_FBDEV=$(CP0_WITH_EGL_FBDEV)
 
-CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra
+CXXFLAGS ?= -std=c++20 -O2 -Wall -Wextra
 CFLAGS ?= -O2 -Wall -Wextra
 LDFLAGS ?=
 
-LDLIBS := -ldl -lasound
+LDLIBS := -ldl -lasound -lpulse-simple -lpulse
 
 ifeq ($(CP0_WITH_EGL_FBDEV),1)
 LDLIBS += -lEGL -lGLESv2

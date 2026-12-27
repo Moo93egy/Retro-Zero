@@ -1,6 +1,7 @@
 #include "retro_frontend.h"
 
 #include "core_registry.h"
+#include "../Tv/picture.h"
 #include "../Utils/bios_utils.h"
 #include "../Utils/env_utils.h"
 
@@ -45,6 +46,8 @@ size_t audio_batch_cb(const int16_t *data, size_t frames)
 
 unsigned rotated_dpad_id(unsigned id)
 {
+    // The monitor shows upright games upright; on the LCD they lie on their side and the player turns the Zero.
+    if (tv::on()) return id;
     switch (retro_frontend_context().video_rotation & 3u) {
     case 1: // 90 degrees
         switch (id) {
@@ -76,9 +79,9 @@ unsigned rotated_dpad_id(unsigned id)
 }
 
 
-int16_t rotated_joypad_state(unsigned id)
+int16_t rotated_joypad_state(unsigned port, unsigned id)
 {
-    return retro_frontend_context().input.joypad_state(rotated_dpad_id(id));
+    return retro_frontend_context().input.joypad_state(port, rotated_dpad_id(id));
 }
 
 // --- Keyboard → left analog stick, activé par défaut pour N64/DC/PSP ---
@@ -127,8 +130,14 @@ int16_t keyboard_analog_strength()
     return 32767;
 }
 
-int16_t keyboard_left_analog_state(unsigned index, unsigned id)
+int16_t keyboard_left_analog_state(unsigned port, unsigned index, unsigned id)
 {
+    if (const int16_t stick = retro_frontend_context().input.stick_state(port, index, id)) {
+        return stick;
+    }
+    if (port != 0) {
+        return 0;
+    }
     if (!keyboard_to_left_analog_enabled()) {
         return 0;
     }
@@ -144,6 +153,8 @@ int16_t keyboard_left_analog_state(unsigned index, unsigned id)
 // Polls evdev input once per Libretro frame.
 void input_poll_cb()
 {
+    // Where the game reads the left stick itself, it must not press the direction pad as well.
+    retro_frontend_context().input.set_stick_moves(!keyboard_to_left_analog_enabled());
     retro_frontend_context().input.poll();
 }
 
@@ -172,16 +183,17 @@ int16_t input_state_cb(unsigned port, unsigned device, unsigned index, unsigned 
         }
     }
 
-    if (port != 0) {
+    if (port > 1) {
         return 0;
     }
 
     if (base_device == RETRO_DEVICE_KEYBOARD) {
+        if (port != 0) return 0;
         return retro_frontend_context().input.keyboard_state(id);
     }
 
     if (base_device == RETRO_DEVICE_ANALOG) {
-        const int16_t value = keyboard_left_analog_state(index, id);
+        const int16_t value = keyboard_left_analog_state(port, index, id);
 
         if (value != 0 && std::getenv("CP0_INPUT_DEBUG")) {
             static int analog_nonzero_log_count = 0;
@@ -213,7 +225,7 @@ int16_t input_state_cb(unsigned port, unsigned device, unsigned index, unsigned 
         for (unsigned b = RETRO_DEVICE_ID_JOYPAD_B;
              b <= RETRO_DEVICE_ID_JOYPAD_R3;
              ++b) {
-            if (rotated_joypad_state(b)) {
+            if (rotated_joypad_state(port, b)) {
                 mask |= static_cast<uint16_t>(1u << b);
             }
         }
@@ -221,5 +233,5 @@ int16_t input_state_cb(unsigned port, unsigned device, unsigned index, unsigned 
         return static_cast<int16_t>(mask);
     }
 
-    return rotated_joypad_state(id);
+    return rotated_joypad_state(port, id);
 }

@@ -23,16 +23,18 @@ struct AppConfig {
     bool default_4x3 = false;
     int volume_percent = 30;
     int brightness_percent = 70;
+    int tv_mode = 1;       // 0 off, 1 original shape, 2 fill the screen
+    bool tv_sound = true;  // on the monitor while the picture is there
     std::array<int, kBindActionCount> binds {};
 };
 
 // Restores built-in defaults for settings and key bindings.
 void reset_app_config_defaults(AppConfig &config);
 
-// Loads ~/.cp0-libretro.cfg when present.
+// Loads ~/.retro-zero-tv.cfg when present.
 void load_app_config_file(AppConfig &config);
 
-// Saves the current launcher settings to ~/.cp0-libretro.cfg.
+// Saves the current launcher settings to ~/.retro-zero-tv.cfg.
 void save_app_config_file(const AppConfig &config);
 
 // Publishes settings as CP0_* environment variables for the runtime/backend.

@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -22,7 +23,8 @@ void apply_boot_audio_mixer();
 class AlsaAudio {
 public:
     // Opens the audio server or ALSA and prepares optional threaded playback.
-    bool init(double sample_rate, bool use_ring_buffer = true);
+    // `output`: "" for the default one, "alsa:<device>", or the name of a sound server output.
+    bool init(double sample_rate, bool use_ring_buffer = true, const std::string &output = "");
 
     // Stops the audio thread and closes the server stream or ALSA PCM device.
     void shutdown();
@@ -46,7 +48,7 @@ private:
     bool use_ring_buffer_ = true;
 
     bool open_device(const char *device, unsigned requested_rate);
-    bool open_pulse(unsigned requested_rate);
+    bool open_pulse(unsigned requested_rate, const char *sink);
     bool configure(unsigned requested_rate);
     bool write_output(const int16_t *data, size_t frames);
 
