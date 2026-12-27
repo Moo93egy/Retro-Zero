@@ -27,7 +27,7 @@ struct Picture {
 };
 
 std::thread g_thread;
-std::atomic<bool> g_stop{false}, g_on{false}, g_want_sound{true}, g_save{false};
+std::atomic<bool> g_stop{false}, g_on{false}, g_want_sound{true}, g_save{false}, g_soft{false};
 std::atomic<Mode> g_mode{Mode::Original};
 std::mutex g_mutex;  // for all below
 std::condition_variable g_news;
@@ -61,8 +61,9 @@ class Painter {
     glBindTexture(GL_TEXTURE_2D, texture_);
     const bool lying = turns_ & 1;
     glUniform2f(size_, static_cast<float>(w_), static_cast<float>(h_));
-    glUniform2f(scale_, std::max(1.f, static_cast<float>(lying ? p.h : p.w) / static_cast<float>(w_)),
-                std::max(1.f, static_cast<float>(lying ? p.w : p.h) / static_cast<float>(h_)));
+    const float most = g_soft ? 1.f : 1e6f;  // 1: blended all the way from one pixel to the next
+    glUniform2f(scale_, std::clamp(static_cast<float>(lying ? p.h : p.w) / static_cast<float>(w_), 1.f, most),
+                std::clamp(static_cast<float>(lying ? p.w : p.h) / static_cast<float>(h_), 1.f, most));
     glUniform1f(swap_, pixels_ == Pixels::Xrgb8888 ? 1.f : 0.f);
     // The corner of the picture at each corner of the screen: top left, top right, bottom left, bottom right.
     static const float kCorners[4][2] = {{0, 0}, {1, 0}, {0, 1}, {1, 1}};
@@ -209,6 +210,7 @@ void stop() {
 
 void set_mode(Mode mode) { g_mode = mode; }
 void set_sound(bool on_monitor) { g_want_sound = on_monitor; }
+void set_soft(bool soft) { g_soft = soft; }
 bool on() { return g_on; }
 void save_memory() { g_save = true; }
 

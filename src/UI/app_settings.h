@@ -25,6 +25,8 @@ struct AppConfig {
     int brightness_percent = 70;
     int tv_mode = 1;       // 0 off, 1 original shape, 2 fill the screen
     bool tv_sound = true;  // on the monitor while the picture is there
+    bool tv_soft = false;
+    int ps1_graphics = 1;  // 0 as on the console, 1 double resolution, 2 the same with the faster way
     std::array<int, kBindActionCount> binds {};
 };
 

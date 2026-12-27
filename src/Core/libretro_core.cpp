@@ -120,6 +120,18 @@ void configure_core_option_overrides(const char *env_core, const char *rom_path)
         set_core_option_override("mupen64plus-astick-sensitivity", "100");
     }
 
+    if (env_core && std::strcmp(env_core, "CP0_CORE_PS1") == 0) {
+        const char *graphics = std::getenv("CP0_PS1_GRAPHICS");
+        const int level = graphics ? std::atoi(graphics) : 0;
+        if (level > 0) {
+            set_core_option_override("pcsx_rearmed_neon_enhancement_enable", "enabled");
+            // Leaves out drawing the picture a second time in its normal size, which few games need.
+            set_core_option_override("pcsx_rearmed_neon_enhancement_no_main", level > 1 ? "enabled" : "disabled");
+            // The console's dot pattern would be seen as noise on a large screen.
+            set_core_option_override("pcsx_rearmed_dithering", "disabled");
+        }
+    }
+
     if (is_flycast_env_core(env_core)) {
         auto set_dc_option = [](const char *suffix, const char *value) {
             const std::string reicast_key = std::string("reicast_") + suffix;

@@ -240,6 +240,9 @@ void render_settings_rows()
         rows.push_back("Input: Remap buttons...");
         rows.push_back(std::string("TV: Picture = ") + (g_app_config.tv_mode == 0 ? "Off" : g_app_config.tv_mode == 2 ? "Fill the screen" : "Original shape"));
         rows.push_back(std::string("TV: Sound = ") + (g_app_config.tv_sound ? "On the TV" : "On the Zero"));
+        rows.push_back(std::string("TV: Pixels = ") + (g_app_config.tv_soft ? "Soft" : "Sharp"));
+        static const char *const kPs1[] = {"As on the console", "Double resolution", "Double resolution, faster"};
+        rows.push_back(std::string("PS1: Graphics = ") + kPs1[g_app_config.ps1_graphics]);
         rows.push_back("Back");
     } else {
         for (size_t i = 0; i < g_app_config.binds.size(); ++i) {
@@ -285,7 +288,9 @@ void render_settings_rows()
     if (g_filter_label) {
         if (g_capture_bind_index >= 0) {
             lv_label_set_text(g_filter_label, "Press a key to bind, ESC to cancel");
-        } else if (g_settings_page == SettingsPage::Main && (g_settings_index == 5 || g_settings_index == 6)) {
+        } else if (g_settings_page == SettingsPage::Main && g_settings_index == 8) {
+            lv_label_set_text(g_filter_label, "From the next game on. Too slow or faulty: try another");
+        } else if (g_settings_page == SettingsPage::Main && g_settings_index >= 5 && g_settings_index <= 7) {
             const std::string status = tv::status();
             lv_label_set_text(g_filter_label, status.empty() ? "No monitor connected" : status.c_str());
         } else if (g_settings_page == SettingsPage::Main) {
@@ -1616,7 +1621,7 @@ void handle_key(unsigned raw_code)
     }
 
     if (g_view == View::Settings) {
-        const int main_count = 8;
+        const int main_count = 10;
         const int remap_count = static_cast<int>(g_app_config.binds.size()) + 1;
         const int item_count = (g_settings_page == SettingsPage::Main) ? main_count : remap_count;
 
@@ -1638,9 +1643,12 @@ void handle_key(unsigned raw_code)
         }
 
         if (g_settings_page == SettingsPage::Main) {
-            if ((g_settings_index == 5 || g_settings_index == 6) &&
+            if (g_settings_index >= 5 && g_settings_index <= 8 &&
                 (code == KEY_LEFT || code == KEY_RIGHT || code == KEY_ENTER)) {
-                if (g_settings_index == 5) g_app_config.tv_mode = (g_app_config.tv_mode + (code == KEY_LEFT ? 2 : 1)) % 3;
+                const int step = code == KEY_LEFT ? 2 : 1;
+                if (g_settings_index == 7) g_app_config.tv_soft = !g_app_config.tv_soft;
+                else if (g_settings_index == 8) g_app_config.ps1_graphics = (g_app_config.ps1_graphics + step) % 3;
+                else if (g_settings_index == 5) g_app_config.tv_mode = (g_app_config.tv_mode + step) % 3;
                 else g_app_config.tv_sound = !g_app_config.tv_sound;
                 persist_and_apply_app_config(g_app_config);
                 render_settings_rows();
@@ -1719,7 +1727,7 @@ void handle_key(unsigned raw_code)
                     build_settings_menu(SettingsPage::InputRemap);
                     return;
                 }
-                if (g_settings_index == 7) {
+                if (g_settings_index == 9) {
                     build_console_picker();
                     return;
                 }
@@ -1942,7 +1950,7 @@ bool run_app_ui(std::string &core_path, std::string &rom_path)
         }
         static uint32_t last_tv_status = 0;
         if (g_view == View::Settings && g_settings_page == SettingsPage::Main &&
-            (g_settings_index == 5 || g_settings_index == 6) && now - last_tv_status > 1000) {
+            g_settings_index >= 5 && g_settings_index <= 7 && now - last_tv_status > 1000) {
             render_settings_rows(); // the monitor's state, which changes by itself
             last_tv_status = now;
         }

@@ -26,8 +26,10 @@ once.
 |---|---|
 | TV: Picture | Original shape, Fill the screen, Off |
 | TV: Sound | On the TV, On the Zero (for a monitor without speakers) |
+| TV: Pixels | Sharp, Soft (enlarged pixels are blended) |
+| PS1: Graphics | Double resolution, "Double resolution, faster" (less work, but faults in some games), As on the console |
 
-While one of them is selected, the line above shows the size, the way to the monitor and the speed of the last game, for
+While a "TV" setting is selected, the line above shows the size, the way to the monitor and the speed of the last game, for
 example `1280x720, desktop, 60 of 60 pictures/s`.
 
 The systems that use the 3D chip (N64, Dreamcast, PSP) share its 64 MB of graphics memory with the monitor. The monitor's

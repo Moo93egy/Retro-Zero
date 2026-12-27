@@ -69,6 +69,8 @@ void reset_app_config_defaults(AppConfig &config)
     config.brightness_percent = 70;
     config.tv_mode = 1;
     config.tv_sound = true;
+    config.tv_soft = false;
+    config.ps1_graphics = 1;
     for (size_t i = 0; i < config.binds.size(); ++i) {
         config.binds[i] = kBindActions[i].default_key;
     }
@@ -131,6 +133,8 @@ void apply_app_config_env(const AppConfig &config)
 {
     tv::set_mode(config.tv_mode == 0 ? tv::Mode::Off : config.tv_mode == 2 ? tv::Mode::Fill : tv::Mode::Original);
     tv::set_sound(config.tv_sound);
+    tv::set_soft(config.tv_soft);
+    setenv("CP0_PS1_GRAPHICS", std::to_string(config.ps1_graphics).c_str(), 1);
     setenv("CP0_DEFAULT_VIEW_MODE", config.default_4x3 ? "4:3" : "fullscreen", 1);
 
     double gain = static_cast<double>(config.volume_percent) / 100.0;
@@ -218,6 +222,8 @@ void save_app_config_file(const AppConfig &config)
     out << "display_brightness=" << config.brightness_percent << "\n";
     out << "tv_mode=" << config.tv_mode << "\n";
     out << "tv_sound=" << (config.tv_sound ? 1 : 0) << "\n";
+    out << "tv_soft=" << (config.tv_soft ? 1 : 0) << "\n";
+    out << "ps1_graphics=" << config.ps1_graphics << "\n";
     for (size_t i = 0; i < config.binds.size(); ++i) {
         out << kBindActions[i].cfg_key << "=" << config.binds[i] << "\n";
     }
@@ -256,6 +262,14 @@ void load_app_config_file(AppConfig &config)
         }
         if (key == "tv_sound") {
             config.tv_sound = value != "0";
+            continue;
+        }
+        if (key == "tv_soft") {
+            config.tv_soft = value == "1";
+            continue;
+        }
+        if (key == "ps1_graphics") {
+            config.ps1_graphics = std::max(0, std::min(2, std::atoi(value.c_str())));
             continue;
         }
         if (key == "display_brightness") {

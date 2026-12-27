@@ -26,6 +26,7 @@ void start();
 void stop();  // gives the screen back; also to be called before leaving with _exit
 void set_mode(Mode mode);
 void set_sound(bool on_monitor);
+void set_soft(bool soft);  // blends enlarged pixels instead of keeping their edges
 
 bool on();  // a monitor shows our pictures now
 void offer(const Source& source);
