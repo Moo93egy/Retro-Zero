@@ -185,7 +185,7 @@ bool AlsaAudio::init(double sample_rate, bool use_ring_buffer, const std::string
     const bool chosen = alsa_override && alsa_override[0];
     const bool direct = output.compare(0, 5, "alsa:") == 0;
     if (!chosen && !output.empty() &&
-        (direct ? open_device(output.c_str() + 5, requested_rate) : open_pulse(requested_rate, output.c_str()))) {
+        (direct ? open_card(output.substr(5), requested_rate) : open_pulse(requested_rate, output.c_str()))) {
         if (use_ring_buffer_) start_audio_thread();
         return true;
     }
@@ -239,6 +239,16 @@ bool AlsaAudio::open_pulse(unsigned requested_rate, const char *sink)
     std::cout << "pulse: connected to audio server S16_LE 2ch " << rate_
               << " Hz gain=" << gain_ << " output=" << (sink ? sink : "default") << " (native client, no ALSA plugin)\n";
     return true;
+}
+
+// The monitor's sound card. Which of its names works depends on the system's ALSA settings.
+bool AlsaAudio::open_card(const std::string &card, unsigned requested_rate)
+{
+    for (const std::string &device : {"sysdefault:CARD=" + card, "plug:SLAVE='hdmi:CARD=" + card + ",DEV=0'",
+                                      "default:CARD=" + card, "plughw:CARD=" + card + ",DEV=0"}) {
+        if (open_device(device.c_str(), requested_rate)) return true;
+    }
+    return false;
 }
 
 bool AlsaAudio::open_device(const char *device, unsigned requested_rate)

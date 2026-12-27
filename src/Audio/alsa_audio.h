@@ -47,6 +47,7 @@ public:
 private:
     bool use_ring_buffer_ = true;
 
+    bool open_card(const std::string &card, unsigned requested_rate);
     bool open_device(const char *device, unsigned requested_rate);
     bool open_pulse(unsigned requested_rate, const char *sink);
     bool configure(unsigned requested_rate);

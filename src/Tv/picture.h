@@ -33,7 +33,7 @@ void offer(const Source& source);
 // The core draws with the 3D chip, which shares the little graphics memory there is: use less of it.
 void save_memory();
 
-// Where the sound belongs now: "" is the default output, "alsa:<device>", or else the name of a sound server's output.
+// Where the sound belongs now: "" is the default output, "alsa:<sound card>", or else the name of a sound server's output.
 std::string sound_output();
 std::string status();  // for the settings, e.g. "1280x720, desktop, 60 of 60 pictures/s"
 
