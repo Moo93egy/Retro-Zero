@@ -73,6 +73,8 @@ void Gamepads::scan()
             slot = std::move(d);
             fprintf(stderr, "input: controller %d at %s\n", static_cast<int>(&slot - devices_.data()) + 1, path.c_str());
         }
+        // A device that appears during the search must not skip the first free player.
+        if (!slot) break;
     }
 }
 
