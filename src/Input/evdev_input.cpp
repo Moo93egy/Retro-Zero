@@ -203,6 +203,15 @@ bool EvdevInput::init()
         }
     }
 
+    std::vector<int> bound;
+    for (size_t code = BTN_MISC; code < key_to_joypad_.size(); ++code) {
+        if (key_to_joypad_[code] >= 0 || key_to_left_analog_[code] >= 0) bound.push_back(static_cast<int>(code));
+    }
+    pads_.close_all();
+    pads_.set_bound_codes(std::move(bound));
+    pads_.poll(monotonic_ms());
+    pad_buttons_.fill(0);
+
     if (fds_.empty()) {
         std::cerr << "input: no /dev/input/event* devices opened\n";
         return false;
@@ -217,6 +226,8 @@ void EvdevInput::shutdown()
         close(fd);
     }
     fds_.clear();
+    pads_.close_all();
+    pad_buttons_.fill(0);
     escape_hold_.reset();
     return_to_ui_requests_ = 0;
 }
@@ -346,6 +357,9 @@ void EvdevInput::poll()
     }
 
     const uint64_t now_ms = monotonic_ms();
+    pads_.poll(now_ms);
+    for (int i = 0; i < Gamepads::kPlayers; ++i) pad_buttons_[static_cast<size_t>(i)] = pads_.buttons(i, stick_moves_);
+    if (pads_.leave(now_ms)) ++return_to_ui_requests_;
     if (escape_hold_.active() && escape_hold_.elapsed(static_cast<uint32_t>(now_ms)) >= kExitHoldMs) {
         ++return_to_ui_requests_;
         escape_hold_.cancel(); // Only one exit request until ESC is released.
@@ -390,7 +404,21 @@ int EvdevInput::consume_return_to_ui_requests()
     return n;
 }
 
-int16_t EvdevInput::joypad_state(unsigned id) const
+int16_t EvdevInput::joypad_state(unsigned port, unsigned id) const
+{
+    if (port < pad_buttons_.size() && id < 16) {
+        const auto pressed = [&](unsigned b) { return (pad_buttons_[port] >> b & 1) != 0; };
+        if (pressed(id)) return 1;
+        if (trigger_alias_mode_ &&
+            ((id == RETRO_DEVICE_ID_JOYPAD_R2 && pressed(RETRO_DEVICE_ID_JOYPAD_R)) ||
+             (id == RETRO_DEVICE_ID_JOYPAD_L2 && pressed(RETRO_DEVICE_ID_JOYPAD_L)))) {
+            return 1;
+        }
+    }
+    return port == 0 ? keyboard_joypad_state(id) : 0;
+}
+
+int16_t EvdevInput::keyboard_joypad_state(unsigned id) const
 {
     if (id >= joypad_.size()) {
         return 0;

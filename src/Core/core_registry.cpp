@@ -3,12 +3,14 @@
 #include "../Utils/file_utils.h"
 
 #include <cstring>
+#include <list>
 
 
 // Returns the static list of consoles, tools, paths, and core metadata.
 const std::vector<CoreConfig>& CoreRegistry::all()
 {
-    static const std::vector<CoreConfig> cores = {
+    static std::list<std::string> paths; // the text of the paths below, for the user who runs this
+    static std::vector<CoreConfig> cores = {
         {
             "nes", "Nintendo", "NES", "CP0_CORE_NES",
             "/home/pi/retrozero/cores/quicknes_libretro.so",
@@ -235,6 +237,12 @@ const std::vector<CoreConfig>& CoreRegistry::all()
             "", false, false
         },
     };
+    if (paths.empty()) {
+        for (CoreConfig &core : cores) {
+            core.corePath = paths.emplace_back(home_path(core.corePath)).c_str();
+            core.romDirDefault = paths.emplace_back(home_path(core.romDirDefault)).c_str();
+        }
+    }
 
     return cores;
 }

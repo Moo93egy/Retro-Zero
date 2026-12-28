@@ -27,7 +27,7 @@ std::string find_rom_dir_for_console(const CoreConfig &console)
     const char *generic = std::getenv("CP0_ROM_DIR");
     if (generic && generic[0]) return generic;
 
-    return console.romDirDefault ? console.romDirDefault : "/home/pi";
+    return console.romDirDefault ? console.romDirDefault : home_path("/home/pi");
 }
 
 bool is_rom_upload_console(const CoreConfig &console)

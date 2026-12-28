@@ -1,6 +1,7 @@
 #include "retro_shutdown.h"
 
 #include "retro_frontend.h"
+#include "../Tv/picture.h"
 #include "../Utils/bios_utils.h"
 
 #include <iostream>
@@ -27,6 +28,7 @@ void shutdown_retro_session(
         std::cerr.flush();
         frontend.audio.shutdown();
         frontend.input.shutdown();
+        tv::stop();
         sync();
         _Exit(0);
     }

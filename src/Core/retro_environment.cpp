@@ -399,9 +399,9 @@ bool environment_cb(unsigned cmd, void *data)
         auto *out = static_cast<const char **>(data);
         if (!out) return false;
         if (retro_frontend_context().active_env_core == "CP0_CORE_DC") {
-            static const char *dc_save_dir = "/home/pi/retrozero/saves/dc";
+            static const std::string dc_save_dir = home_path("/home/pi/retrozero/saves/dc");
             ensure_dir_exists(dc_save_dir);
-            *out = dc_save_dir;
+            *out = dc_save_dir.c_str();
         } else {
             *out = retro_frontend_context().save_dir.empty() ? (retro_frontend_context().content_dir.empty()
                                              ? (retro_frontend_context().system_dir.empty() ? nullptr : retro_frontend_context().system_dir.c_str())
@@ -543,8 +543,13 @@ bool environment_cb(unsigned cmd, void *data)
         return false;
 #endif
 #ifdef RETRO_ENVIRONMENT_SET_GEOMETRY
-    case RETRO_ENVIRONMENT_SET_GEOMETRY:
+    case RETRO_ENVIRONMENT_SET_GEOMETRY: {
+        const auto *geometry = static_cast<const retro_game_geometry *>(data);
+        if (geometry) {
+            retro_frontend_context().video.set_shape(geometry->aspect_ratio, retro_frontend_context().video_rotation);
+        }
         return true;
+    }
 #endif
 #ifdef RETRO_ENVIRONMENT_SHUTDOWN
     case RETRO_ENVIRONMENT_SHUTDOWN:

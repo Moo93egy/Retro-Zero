@@ -12,6 +12,9 @@ public:
     // Sleeps/spins until the next frame slot when pacing is enabled.
     void wait_for_next_frame();
 
+    // Forgets lost time, after something that took long.
+    void restart() { next_time_ = Clock::now(); }
+
     bool enabled() const { return enabled_; }
     double limit_hz() const { return limit_hz_; }
 

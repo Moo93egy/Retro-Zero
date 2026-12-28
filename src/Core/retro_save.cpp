@@ -105,7 +105,7 @@ std::string default_save_dir_for_core(const char *env_core, const char *rom_path
         subdir = "misc";
     }
 
-    return std::string("/home/pi/retrozero/saves/") + subdir;
+    return home_path("/home/pi/retrozero/saves/") + subdir;
 }
 
 // Registers SRAM/RTC memory regions that should be mirrored to disk.

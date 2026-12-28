@@ -1,3 +1,60 @@
+# Retro-Zero TV
+
+An unofficial fork of [Retro-Zero](https://github.com/geo-tp/Retro-Zero) by **geo-tp** that adds an HDMI monitor and game
+controllers. Package `retro-zero-tv`. It is not supported by geo-tp; their own README follows below.
+
+![The menu on the monitor](docs/monitor-menu.png)
+
+### What is new
+
+- **Monitor:** plug in HDMI and the menus and games appear there, sharp and in their original shape. The Zero's own screen
+  goes on, with half as many pictures in games. Upright arcade games stand upright on the monitor. Plug and unplug it at
+  any time.
+- **Sound** follows the picture to the monitor and comes back when it is unplugged.
+- **Controllers** by USB or Bluetooth, for two players and in the menus.
+- It works for every user of the Zero; the public source of the original expects the user `pi`.
+
+### Beside the original
+
+Both can be installed. They share the games in `~/roms` and the emulators, saves and system files in `~/retrozero`.
+Settings are separate (`~/.retro-zero-tv.cfg`); on the first start they are copied from the original. Don't run both at
+once.
+
+### Settings for the monitor
+
+| Setting | Choices |
+|---|---|
+| TV: Picture | Original shape, Fill the screen, Off |
+| TV: Sound | On the TV, On the Zero (for a monitor without speakers) |
+| TV: Pixels | Sharp, Soft (enlarged pixels are blended) |
+| PS1: Graphics | Double resolution, "Double resolution, faster" (less work, but faults in some games), As on the console |
+
+While a "TV" setting is selected, the line above shows the size, the way to the monitor and the speed of the last game, for
+example `1280x720, desktop, 60 of 60 pictures/s`.
+
+The systems that use the 3D chip (N64, Dreamcast, PSP) share its 64 MB of graphics memory with the monitor. The monitor's
+picture is then calculated in 960x540.
+
+### Controllers
+
+| Button | In a game | In the menus |
+|---|---|---|
+| Cross or stick | directions, analogue where the game knows it | move; right jumps ahead in the list of games |
+| A, or cross on PlayStation; the right button on Nintendo pads | as on the console, by position | choose |
+| B, or circle; the lower button on Nintendo pads | as on the console, by position | back |
+| Start | Start | choose |
+| Select and Start together for a second | back to the menu | |
+
+The first controller and the keyboard are player 1, the second controller is player 2. Buttons can be given another use in
+Settings, "Input: Remap buttons". The keyboard works as in the original.
+
+### Build the package
+
+On Ubuntu 24.04, `scripts/build-deb.sh` writes `dist/retro-zero-tv_<version>_arm64.deb`. `tests/run.sh` tests where pictures go
+and how controllers are read. `RETROZERO_FPS=1` prints the speed of the monitor. Credit and licences: [packaging/copyright](packaging/copyright).
+
+---
+
 # Retro-Zero
 
 ![Retro Zero running on Cardputer Zero](retro_zero_01.jpg)

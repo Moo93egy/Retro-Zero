@@ -166,7 +166,7 @@ bool env_enabled(const char *name)
 }
 
 // Connects to the stock audio server first; explicit ALSA overrides take priority.
-bool AlsaAudio::init(double sample_rate, bool use_ring_buffer)
+bool AlsaAudio::init(double sample_rate, bool use_ring_buffer, const std::string &output)
 {
     shutdown();
     output_failed_ = false;
@@ -182,7 +182,14 @@ bool AlsaAudio::init(double sample_rate, bool use_ring_buffer)
 
     use_ring_buffer_ = use_ring_buffer;
     const char *alsa_override = std::getenv("CP0_ALSA_DEVICE");
-    if ((!alsa_override || !alsa_override[0]) && open_pulse(requested_rate)) {
+    const bool chosen = alsa_override && alsa_override[0];
+    const bool direct = output.compare(0, 5, "alsa:") == 0;
+    if (!chosen && !output.empty() &&
+        (direct ? open_card(output.substr(5), requested_rate) : open_pulse(requested_rate, output.c_str()))) {
+        if (use_ring_buffer_) start_audio_thread();
+        return true;
+    }
+    if (!chosen && open_pulse(requested_rate, nullptr)) {
         if (use_ring_buffer_) start_audio_thread();
         return true;
     }
@@ -208,7 +215,7 @@ bool AlsaAudio::init(double sample_rate, bool use_ring_buffer)
     return false;
 }
 
-bool AlsaAudio::open_pulse(unsigned requested_rate)
+bool AlsaAudio::open_pulse(unsigned requested_rate, const char *sink)
 {
     const pa_sample_spec format {PA_SAMPLE_S16LE, requested_rate, 2};
     // Match the previous ALSA target: 100 ms of server buffering, 20 ms writes.
@@ -220,7 +227,7 @@ bool AlsaAudio::open_pulse(unsigned requested_rate)
         UINT32_MAX,
     };
     int error = 0;
-    pulse_ = pa_simple_new(nullptr, "Retro-Zero", PA_STREAM_PLAYBACK, nullptr,
+    pulse_ = pa_simple_new(nullptr, "Retro-Zero TV", PA_STREAM_PLAYBACK, sink,
                            "Emulation", &format, nullptr, &buffering, &error);
     if (!pulse_) {
         std::cerr << "pulse: connection failed: " << pa_strerror(error)
@@ -230,8 +237,18 @@ bool AlsaAudio::open_pulse(unsigned requested_rate)
     rate_ = requested_rate;
     channels_ = 2;
     std::cout << "pulse: connected to audio server S16_LE 2ch " << rate_
-              << " Hz gain=" << gain_ << " (native client, no ALSA plugin)\n";
+              << " Hz gain=" << gain_ << " output=" << (sink ? sink : "default") << " (native client, no ALSA plugin)\n";
     return true;
+}
+
+// The monitor's sound card. Which of its names works depends on the system's ALSA settings.
+bool AlsaAudio::open_card(const std::string &card, unsigned requested_rate)
+{
+    for (const std::string &device : {"sysdefault:CARD=" + card, "plug:SLAVE='hdmi:CARD=" + card + ",DEV=0'",
+                                      "default:CARD=" + card, "plughw:CARD=" + card + ",DEV=0"}) {
+        if (open_device(device.c_str(), requested_rate)) return true;
+    }
+    return false;
 }
 
 bool AlsaAudio::open_device(const char *device, unsigned requested_rate)

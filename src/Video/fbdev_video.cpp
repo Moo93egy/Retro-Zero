@@ -13,6 +13,8 @@
 #include <cstring>
 #include <iostream>
 
+#include "../Tv/picture.h"
+
 namespace {
 uint16_t xrgb8888_to_rgb565(uint32_t p)
 {
@@ -79,8 +81,8 @@ bool FbdevVideo::init(const char *path)
     }
     std::cout << "fb0 vsync: " << (vsync_enabled_ ? "enabled" : "disabled") << "\n";
 
-    if (bpp_ != 16) {
-        std::cerr << "Only 16bpp framebuffers are supported in this prototype\n";
+    if (bpp_ != 16 && bpp_ != 32) {
+        std::cerr << "Only 16 and 32bpp framebuffers are supported in this prototype\n";
         shutdown();
         return false;
     }
@@ -119,7 +121,7 @@ void FbdevVideo::set_pixel_format(retro_pixel_format format)
 
 void FbdevVideo::wait_for_vsync()
 {
-    if (!vsync_enabled_ || !vsync_supported_ || fd_ < 0) {
+    if (!vsync_enabled_ || !vsync_supported_ || fd_ < 0 || tv::on()) {
         return;
     }
 
@@ -136,6 +138,41 @@ void FbdevVideo::wait_for_vsync()
 #else
     vsync_supported_ = false;
 #endif
+}
+
+// Hands the picture to the monitor. False: the LCD can leave this one out, so that the time goes to the game.
+bool FbdevVideo::show_on_monitor(const void *data, unsigned width, unsigned height, size_t pitch, int pixels, bool bottom_up)
+{
+    tv::Source picture;
+    picture.data = data;
+    picture.w = static_cast<int>(width);
+    picture.h = static_cast<int>(height);
+    picture.stride = pitch;
+    picture.pixels = static_cast<tv::Pixels>(pixels);
+    picture.bottom_up = bottom_up;
+    picture.aspect = aspect_;
+    picture.turns = turns_;
+    if (!tv::on()) return true;
+    tv::offer(picture);
+    return (++skipped_ & 1) == 0;
+}
+
+// Rows are written as RGB565 and widened at the end where the screen has 32 bits per pixel.
+uint16_t *FbdevVideo::line(unsigned y)
+{
+    if (bpp_ == 16) return reinterpret_cast<uint16_t *>(fb_ + y * line_length_);
+    line_.assign(width_, 0);
+    return line_.data();
+}
+
+void FbdevVideo::end_line(unsigned y)
+{
+    if (bpp_ == 16) return;
+    uint32_t *to = reinterpret_cast<uint32_t *>(fb_ + y * line_length_);
+    for (unsigned x = 0; x < width_; ++x) {
+        const uint32_t p = line_[x];
+        to[x] = 0xff000000u | (p & 0xf800u) << 8 | (p & 0x07e0u) << 5 | (p & 0x001fu) << 3;
+    }
 }
 
 void FbdevVideo::compute_destination(unsigned &dst_x, unsigned &dst_y,
@@ -190,6 +227,10 @@ void FbdevVideo::render(const void *data, unsigned src_w, unsigned src_h, size_t
         return;
     }
 
+    const tv::Pixels pixels = core_format_ == RETRO_PIXEL_FORMAT_RGB565 ? tv::Pixels::Rgb565
+        : core_format_ == RETRO_PIXEL_FORMAT_XRGB8888 ? tv::Pixels::Xrgb8888 : tv::Pixels::Rgb555;
+    if (!show_on_monitor(data, src_w, src_h, pitch, static_cast<int>(pixels), false)) return;
+
     wait_for_vsync();
 
     unsigned dst_x = 0;
@@ -198,7 +239,7 @@ void FbdevVideo::render(const void *data, unsigned src_w, unsigned src_h, size_t
     unsigned dst_h = height_;
     compute_destination(dst_x, dst_y, dst_w, dst_h);
 
-    if (core_format_ == RETRO_PIXEL_FORMAT_RGB565 &&
+    if (bpp_ == 16 && core_format_ == RETRO_PIXEL_FORMAT_RGB565 &&
         src_w == dst_w && src_h == dst_h && pitch >= dst_w * 2u) {
         for (unsigned y = 0; y < dst_h; ++y) {
             const uint8_t *src_row = static_cast<const uint8_t *>(data) + y * pitch;
@@ -212,7 +253,7 @@ void FbdevVideo::render(const void *data, unsigned src_w, unsigned src_h, size_t
 
     for (unsigned y = 0; y < dst_h; ++y) {
         unsigned sy = y_lut_[y];
-        uint16_t *dst = reinterpret_cast<uint16_t *>(fb_ + (y + dst_y) * line_length_) + dst_x;
+        uint16_t *dst = line(y + dst_y) + dst_x;
 
         if (core_format_ == RETRO_PIXEL_FORMAT_RGB565) {
             const uint8_t *row = static_cast<const uint8_t *>(data) + sy * pitch;
@@ -233,6 +274,7 @@ void FbdevVideo::render(const void *data, unsigned src_w, unsigned src_h, size_t
                 dst[x] = rgb1555_to_rgb565(src[x_lut_[x]]);
             }
         }
+        end_line(y + dst_y);
     }
 }
 
@@ -252,7 +294,7 @@ void FbdevVideo::render_rgb565(const uint16_t *data, unsigned src_w, unsigned sr
     unsigned dst_h = height_;
     compute_destination(dst_x, dst_y, dst_w, dst_h);
 
-    if (!bottom_up && src_w == dst_w && src_h == dst_h && pitch_pixels >= dst_w) {
+    if (bpp_ == 16 && !bottom_up && src_w == dst_w && src_h == dst_h && pitch_pixels >= dst_w) {
         for (unsigned y = 0; y < dst_h; ++y) {
             const uint16_t *src_row = data + y * pitch_pixels;
             uint8_t *dst_row = fb_ + (y + dst_y) * line_length_ + dst_x * 2u;
@@ -267,10 +309,11 @@ void FbdevVideo::render_rgb565(const uint16_t *data, unsigned src_w, unsigned sr
         unsigned sy = y_lut_[y];
         if (bottom_up) sy = src_h - 1u - sy;
         const uint16_t *src = data + sy * pitch_pixels;
-        uint16_t *dst = reinterpret_cast<uint16_t *>(fb_ + (y + dst_y) * line_length_) + dst_x;
+        uint16_t *dst = line(y + dst_y) + dst_x;
         for (unsigned x = 0; x < dst_w; ++x) {
             dst[x] = src[x_lut_[x]];
         }
+        end_line(y + dst_y);
     }
 }
 
@@ -286,10 +329,11 @@ void FbdevVideo::render_dc_crop_rgba8888(const uint32_t *data, unsigned src_w, u
         const unsigned logical_sy = static_cast<unsigned>((static_cast<uint64_t>(y) * src_h) / height_);
         const unsigned gl_sy = src_h - 1u - logical_sy;
         const uint32_t *src = data + gl_sy * src_w;
-        uint16_t *dst = reinterpret_cast<uint16_t *>(fb_ + y * line_length_);
+        uint16_t *dst = line(y);
         for (unsigned x = 0; x < width_; ++x) {
             dst[x] = rgba8888_to_rgb565(src[x]);
         }
+        end_line(y);
     }
 }
 
@@ -314,7 +358,7 @@ void FbdevVideo::render_test_pattern(const char *label)
     size_t nonzero = 0;
 
     for (unsigned y = 0; y < height_; ++y) {
-        uint16_t *dst = reinterpret_cast<uint16_t *>(fb_ + y * line_length_);
+        uint16_t *dst = line(y);
         for (unsigned x = 0; x < width_; ++x) {
             uint16_t px = colors[(static_cast<uint64_t>(x) * bars) / width_];
             if ((y / 12u) & 1u) {
@@ -324,6 +368,7 @@ void FbdevVideo::render_test_pattern(const char *label)
             checksum = (checksum * 131u) + px;
             if (px) ++nonzero;
         }
+        end_line(y);
     }
 
     std::cout << "fb0 diag: CPU test pattern"

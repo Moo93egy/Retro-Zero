@@ -12,6 +12,8 @@ LV_FONT_DECLARE(lv_font_montserrat_16)
 #include "../Core/core_registry.h"
 #include "../Core/core_downloader.h"
 #include "../Input/escape_hold.h"
+#include "../Input/gamepads.h"
+#include "../Tv/picture.h"
 #include "../Upload/rom_upload_server.h"
 #include "console_art_renderer.h"
 #include "../Utils/file_utils.h"
@@ -94,6 +96,7 @@ std::string g_selected_core;
 std::string g_selected_rom;
 std::vector<FileEntry> g_files;
 std::vector<int> g_input_fds;
+Gamepads g_pads;
 
 struct FilePickerState {
     std::string directory;
@@ -235,6 +238,11 @@ void render_settings_rows()
         rows.push_back("Sound: Default volume = " + std::to_string(g_app_config.volume_percent) + "%");
         rows.push_back("Display: Brightness = " + std::to_string(g_app_config.brightness_percent) + "%");
         rows.push_back("Input: Remap buttons...");
+        rows.push_back(std::string("TV: Picture = ") + (g_app_config.tv_mode == 0 ? "Off" : g_app_config.tv_mode == 2 ? "Fill the screen" : "Original shape"));
+        rows.push_back(std::string("TV: Sound = ") + (g_app_config.tv_sound ? "On the TV" : "On the Zero"));
+        rows.push_back(std::string("TV: Pixels = ") + (g_app_config.tv_soft ? "Soft" : "Sharp"));
+        static const char *const kPs1[] = {"As on the console", "Double resolution", "Double resolution, faster"};
+        rows.push_back(std::string("PS1: Graphics = ") + kPs1[g_app_config.ps1_graphics]);
         rows.push_back("Back");
     } else {
         for (size_t i = 0; i < g_app_config.binds.size(); ++i) {
@@ -280,6 +288,11 @@ void render_settings_rows()
     if (g_filter_label) {
         if (g_capture_bind_index >= 0) {
             lv_label_set_text(g_filter_label, "Press a key to bind, ESC to cancel");
+        } else if (g_settings_page == SettingsPage::Main && g_settings_index == 8) {
+            lv_label_set_text(g_filter_label, "From the next game on. Too slow or faulty: try another");
+        } else if (g_settings_page == SettingsPage::Main && g_settings_index >= 5 && g_settings_index <= 7) {
+            const std::string status = tv::status();
+            lv_label_set_text(g_filter_label, status.empty() ? "No monitor connected" : status.c_str());
         } else if (g_settings_page == SettingsPage::Main) {
             lv_label_set_text(g_filter_label, "Left/Right: adjust | ESC: back");
         } else {
@@ -512,6 +525,8 @@ void wait_for_any_key()
                 }
             }
         }
+        g_pads.poll(lv_tick_get());
+        if (g_pads.menu_key(lv_tick_get())) return;
         lv_timer_handler();
         usleep(step_us);
     }
@@ -785,7 +800,7 @@ void build_header()
     lv_obj_set_style_pad_all(header, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
 
     lv_obj_t *brand = lv_label_create(header);
-    lv_label_set_text(brand, "CARDPUTER RETRO ZERO");
+    lv_label_set_text(brand, "RETRO-ZERO TV");
     lv_obj_set_pos(brand, 8, 8);
     lv_obj_set_width(brand, 156);
     lv_obj_set_style_text_align(brand, LV_TEXT_ALIGN_LEFT, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -804,7 +819,7 @@ void build_header()
     lv_obj_set_style_pad_all(ver_badge, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
 
     lv_obj_t *ver_txt = lv_label_create(ver_badge);
-    lv_label_set_text(ver_txt, "v0.1");
+    lv_label_set_text(ver_txt, "v" RETRO_ZERO_TV_VERSION);
     lv_obj_center(ver_txt);
     lv_obj_set_style_text_color(ver_txt, lv_color_hex(0xBFD8F5), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_font(ver_txt, &lv_font_montserrat_10, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -1606,7 +1621,7 @@ void handle_key(unsigned raw_code)
     }
 
     if (g_view == View::Settings) {
-        const int main_count = 6;
+        const int main_count = 10;
         const int remap_count = static_cast<int>(g_app_config.binds.size()) + 1;
         const int item_count = (g_settings_page == SettingsPage::Main) ? main_count : remap_count;
 
@@ -1628,6 +1643,17 @@ void handle_key(unsigned raw_code)
         }
 
         if (g_settings_page == SettingsPage::Main) {
+            if (g_settings_index >= 5 && g_settings_index <= 8 &&
+                (code == KEY_LEFT || code == KEY_RIGHT || code == KEY_ENTER)) {
+                const int step = code == KEY_LEFT ? 2 : 1;
+                if (g_settings_index == 7) g_app_config.tv_soft = !g_app_config.tv_soft;
+                else if (g_settings_index == 8) g_app_config.ps1_graphics = (g_app_config.ps1_graphics + step) % 3;
+                else if (g_settings_index == 5) g_app_config.tv_mode = (g_app_config.tv_mode + step) % 3;
+                else g_app_config.tv_sound = !g_app_config.tv_sound;
+                persist_and_apply_app_config(g_app_config);
+                render_settings_rows();
+                return;
+            }
             if (code == KEY_LEFT) {
                 if (g_settings_index == 1) {
                     g_app_config.default_4x3 = !g_app_config.default_4x3;
@@ -1701,7 +1727,7 @@ void handle_key(unsigned raw_code)
                     build_settings_menu(SettingsPage::InputRemap);
                     return;
                 }
-                if (g_settings_index == 5) {
+                if (g_settings_index == 9) {
                     build_console_picker();
                     return;
                 }
@@ -1771,6 +1797,7 @@ void poll_input()
     if (g_launching) {
         return;
     }
+    const bool binding = g_view == View::Settings && g_capture_bind_index >= 0;
 
     auto is_nav_repeat_key = [](unsigned code) {
         switch (code) {
@@ -1802,6 +1829,9 @@ void poll_input()
                 continue;
             }
             if (ev.type != EV_KEY || ev.code > KEY_MAX) continue;
+            // Controllers have their own meaning in the menus, see below, except while a button is being chosen.
+            const bool controller = (ev.code >= BTN_MISC && ev.code < KEY_OK) || ev.code >= BTN_DPAD_UP;
+            if (controller && !binding) continue;
 
             if (ev.value == 0) {
                 if (is_nav_repeat_key(ev.code)) g_nav_key_down[ev.code] = 0;
@@ -1837,6 +1867,13 @@ void poll_input()
     }
 
     uint32_t now = lv_tick_get();
+    g_pads.poll(now);
+    if (const unsigned key = g_pads.menu_key(now); key && !binding) {
+        // To the right, the list of games jumps ahead; as a letter it would start a search.
+        const bool jump = g_view == View::FilePicker && key == KEY_C;
+        for (int i = 0; i < (jump ? 5 : 1); ++i) handle_key(jump ? KEY_X : key);
+        if (!g_running || g_launching) return;
+    }
     for (unsigned code : kRepeatNavKeys) {
         if (!g_nav_key_down[code]) continue;
         if (static_cast<int32_t>(now - g_nav_key_next_ms[code]) < 0) continue;
@@ -1911,6 +1948,12 @@ bool run_app_ui(std::string &core_path, std::string &rom_path)
             update_time();
             last_time_update = now;
         }
+        static uint32_t last_tv_status = 0;
+        if (g_view == View::Settings && g_settings_page == SettingsPage::Main &&
+            g_settings_index >= 5 && g_settings_index <= 7 && now - last_tv_status > 1000) {
+            render_settings_rows(); // the monitor's state, which changes by itself
+            last_tv_status = now;
+        }
         lv_timer_handler();
         usleep(1000);
     }
@@ -1918,6 +1961,7 @@ bool run_app_ui(std::string &core_path, std::string &rom_path)
 
     for (int fd : g_input_fds) close(fd);
     g_input_fds.clear();
+    g_pads.close_all();
 
     cancel_exit_hold();
     g_escape_hold.reset();

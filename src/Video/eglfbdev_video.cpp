@@ -1,6 +1,7 @@
 #include "eglfbdev_video.h"
 
 #include "fbdev_video.h"
+#include "../Tv/picture.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -825,6 +826,11 @@ void EglFbdevVideo::present(unsigned width, unsigned height)
     if (error != GL_NO_ERROR) {
         std::cerr << "egl fbdev: glReadPixels failed 0x"
                   << std::hex << error << std::dec << "\n";
+        return;
+    }
+
+    if (!fbdev_->show_on_monitor(readback_rgba8888_.data(), width, height, static_cast<size_t>(width) * 4,
+                                 static_cast<int>(tv::Pixels::Rgba8888), true)) {
         return;
     }
 

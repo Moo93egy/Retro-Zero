@@ -294,7 +294,7 @@ void handle_rom_upload_client(int client_fd)
         return;
     }
 
-    const std::string dst_dir = "/home/pi/roms/" + sys;
+    const std::string dst_dir = home_path("/home/pi/roms/") + sys;
     if (!ensure_dir_exists(dst_dir)) {
         send_http_response(client_fd, "500 Internal Server Error", "text/plain", "Cannot create destination dir");
         return;
@@ -437,7 +437,7 @@ StartResult start(const std::vector<CoreConfig> &consoles)
     result.port = g_server_port;
     result.message = "Open from phone/PC:\nhttp://" + wifi_ip +
         (g_server_port == 80 ? "" : (":" + std::to_string(g_server_port))) +
-        "\n\nUpload one or multiple ROMs by system\n/home/pi/roms/<sys>";
+        "\n\nUpload one or multiple ROMs by system\n" + home_path("/home/pi/roms/<sys>");
     return result;
 }
 
